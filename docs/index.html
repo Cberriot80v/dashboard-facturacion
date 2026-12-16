@@ -1,0 +1,533 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Dashboard de facturación: ventas vs cobro</title>
+<meta name="claude:search" content="Dashboard que cruza las ventas del funnel con la facturación de certificaciones para ver qué ventas activadas se han cobrado, cuáles están pendientes y cuáles se revirtieron, por canal Inbound y Outbound. Tiene una franja de meses con el porcentaje de cobro, gráficos de barras, una matriz canal por mes y tablas de detalle. Conciliación de comisiones, cobro de ventas.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Libre+Franklin:wght@400;500;600;800&display=swap" rel="stylesheet">
+<style>
+:root{
+  color-scheme:light;
+  --page:#f4f5f7;--surface:#ffffff;--ink:#10131a;--ink2:#5d6270;--grid:#e7e7e7;--axis:#c2c2c2;--ring:rgba(16,19,26,.10);
+  --band:#10131a;--bandInk:#ffffff;--bandInk2:#b9bfcc;--accent:#0b4f8a;--accentSoft:#e3eef8;
+  --s1:#257de0;--neg:#ec4647;
+  --good:#0aac23;--warning:#fbb315;--serious:#f18a59;--critical:#dc3c3d;--neutral:#a8a8a8;
+  --goodText:#006c10;--critText:#b42324;--warnText:#8a5a00;
+}
+@media (prefers-color-scheme:dark){:root:where(:not([data-theme=light])){
+  color-scheme:dark;
+  --page:#0b0d12;--surface:#161a22;--ink:#eef0f4;--ink2:#9aa0ad;--grid:#2a2f3a;--axis:#474d5a;--ring:rgba(255,255,255,.10);
+  --band:#05070b;--accent:#5aa0e0;--accentSoft:#1b2a3d;
+  --s1:#338ced;--neg:#eb6263;--neutral:#6b6b6b;--goodText:#53c556;--critText:#f08080;--warnText:#f2c14e;
+}}
+:root[data-theme=dark]{
+  color-scheme:dark;
+  --page:#0b0d12;--surface:#161a22;--ink:#eef0f4;--ink2:#9aa0ad;--grid:#2a2f3a;--axis:#474d5a;--ring:rgba(255,255,255,.10);
+  --band:#05070b;--accent:#5aa0e0;--accentSoft:#1b2a3d;
+  --s1:#338ced;--neg:#eb6263;--neutral:#6b6b6b;--goodText:#53c556;--critText:#f08080;--warnText:#f2c14e;
+}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--page);color:var(--ink);font:15px/1.5 "Libre Franklin",system-ui,-apple-system,"Segoe UI",sans-serif;overflow-x:clip}
+.wrap{max-width:1320px;margin:0 auto;padding:0 20px}
+h1,h2,h3{margin:0;line-height:1.15}
+h2{font-size:18px;font-weight:600}
+.sub{color:var(--ink2);font-size:13px}
+
+.band{background:var(--band);color:var(--bandInk);padding:26px 0 22px}
+.band .wrap{display:flex;flex-wrap:wrap;gap:18px 32px;align-items:flex-end;justify-content:space-between}
+.band .kicker{color:var(--bandInk2);font-size:13px;margin-bottom:6px}
+.band h1{font-size:clamp(26px,3.4vw,42px);font-weight:800;letter-spacing:-.01em}
+.band .meta{color:var(--bandInk2);font-size:13px;margin-top:8px}
+.band .ctl{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
+.seg{display:inline-flex;border:1px solid rgba(255,255,255,.25);border-radius:10px;overflow:hidden}
+.seg button{font:inherit;font-size:14px;background:transparent;color:var(--bandInk);border:0;padding:9px 14px;cursor:pointer;min-height:40px}
+.seg button+button{border-left:1px solid rgba(255,255,255,.25)}
+.seg button[aria-pressed=true]{background:#fff;color:#10131a;font-weight:600}
+.band select{font:inherit;font-size:14px;min-height:40px;padding:6px 10px;border-radius:10px;border:1px solid rgba(255,255,255,.25);background:transparent;color:var(--bandInk)}
+.band select option{color:#10131a}
+.ctlTag{display:inline-flex;gap:6px;align-items:center;font-size:12px;color:var(--bandInk2);border:1px solid rgba(255,255,255,.2);border-radius:999px;padding:4px 10px}
+
+.months{display:grid;grid-template-columns:repeat(13,minmax(0,1fr));gap:8px;padding:16px 0}
+.mt{font:inherit;text-align:left;background:var(--surface);color:var(--ink);border:1px solid var(--ring);border-radius:12px;padding:10px 9px 9px;cursor:pointer;display:flex;flex-direction:column;gap:5px;min-height:96px}
+.mt:hover{border-color:var(--accent)}
+.mt:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.mt[aria-pressed=true]{border-color:var(--accent);box-shadow:inset 0 0 0 1px var(--accent);background:var(--accentSoft)}
+.mt .mn{font-size:13px;font-weight:600;color:var(--ink2)}
+.mt[aria-pressed=true] .mn{color:var(--accent)}
+.mt .pc{font-size:19px;font-weight:700;font-variant-numeric:tabular-nums;line-height:1;white-space:nowrap}
+.mt .bar{display:flex;height:6px;border-radius:3px;overflow:hidden;background:var(--grid);gap:1px}
+.mt .bar span{display:block;height:100%}
+.mt .st{font-size:11.5px;color:var(--ink2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.mt .st.bad{color:var(--critText);font-weight:600}
+.mt .st.ok{color:var(--goodText)}
+.mt .st.wait{color:var(--warnText)}
+@media(max-width:1000px){.months{grid-template-columns:repeat(7,minmax(0,1fr))}}
+@media(max-width:560px){.months{grid-template-columns:repeat(4,minmax(0,1fr))}}
+
+main.wrap{display:grid;gap:16px;padding-bottom:40px;grid-template-columns:minmax(0,1fr)}
+.card{background:var(--surface);border:1px solid var(--ring);border-radius:14px;padding:18px 20px}
+.card>h2+.sub{margin-top:4px}
+
+.kpis{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:12px}
+@media(max-width:1000px){.kpis{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.kpi{background:var(--surface);border:1px solid var(--ring);border-radius:14px;padding:14px 16px}
+.kpi .l{color:var(--ink2);font-size:13px}
+.kpi .v{font-size:30px;font-weight:800;letter-spacing:-.01em;margin-top:2px;font-variant-numeric:tabular-nums}
+.kpi .n{color:var(--ink2);font-size:12.5px}
+.kpi.alert{border-color:var(--critical);box-shadow:inset 0 0 0 1px var(--critical)}
+.kpi.alert .v{color:var(--critText)}
+.kpi.ok .v{color:var(--goodText)}
+
+.grid2{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,460px),1fr));gap:16px}
+.legend{display:flex;flex-wrap:wrap;gap:6px 14px;margin:10px 0 4px;color:var(--ink2);font-size:12.5px}
+.badge{display:inline-flex;align-items:center;gap:6px;white-space:nowrap}
+.dot{width:10px;height:10px;border-radius:3px;display:inline-block;flex:none}
+svg{display:block;width:100%}
+svg text{fill:var(--ink2);font-size:11px;font-family:inherit;font-variant-numeric:tabular-nums}
+svg .lbl{fill:var(--ink);font-weight:600}
+
+.scroll{overflow:auto}
+.tall{max-height:480px}
+table{border-collapse:collapse;width:100%;font-variant-numeric:tabular-nums;font-size:13.5px}
+th,td{padding:7px 9px;border-bottom:1px solid var(--grid);text-align:right;white-space:nowrap}
+th{color:var(--ink2);font-weight:500;font-size:12px;background:var(--surface)}
+.tall th{position:sticky;top:0;z-index:1}
+td:first-child,th:first-child,td.l,th.l{text-align:left}
+tr.sel td{background:var(--accentSoft)}
+.warnTxt{color:var(--critText);font-weight:600}.okTxt{color:var(--goodText)}
+.mx td{text-align:center;padding:5px 3px;border-bottom:0}
+.mx th{text-align:center}
+.mx td:first-child{text-align:left;font-weight:600;padding-right:12px}
+.cell{display:flex;flex-direction:column;align-items:center;gap:1px;border-radius:8px;padding:6px 2px;cursor:pointer;border:1px solid transparent;min-width:62px}
+.cell:hover{border-color:var(--accent)}
+.cell b{font-size:14px}
+.cell small{font-size:11px;color:var(--ink2)}
+.cell.bad{background:color-mix(in srgb,var(--critical) 14%,transparent)}
+.cell.bad small{color:var(--critText);font-weight:600}
+.cell.wait{background:color-mix(in srgb,var(--warning) 20%,transparent)}
+.cell.ok{background:color-mix(in srgb,var(--good) 10%,transparent)}
+.cell.none{color:var(--ink2)}
+.cell.on{border-color:var(--accent);box-shadow:inset 0 0 0 1px var(--accent)}
+
+.row{display:flex;gap:10px;flex-wrap:wrap;align-items:flex-end;justify-content:space-between;margin-bottom:10px}
+.tools{display:flex;gap:8px;flex-wrap:wrap}
+.tools select,.tools input,.tools button{font:inherit;font-size:14px;min-height:40px;padding:6px 10px;border-radius:10px;border:1px solid var(--ring);background:var(--surface);color:var(--ink)}
+.tools button{cursor:pointer}
+.tools input{min-width:220px}
+.tabs{display:flex;gap:4px;border-bottom:1px solid var(--grid);margin:10px 0 0;overflow-x:auto}
+.tabs button{font:inherit;font-size:14px;background:none;border:0;border-bottom:2px solid transparent;color:var(--ink2);padding:8px 12px;cursor:pointer;min-height:40px;white-space:nowrap}
+.tabs button[aria-selected=true]{color:var(--ink);border-bottom-color:var(--accent);font-weight:600}
+.tip{position:fixed;pointer-events:none;background:var(--surface);color:var(--ink);border:1px solid var(--ring);border-radius:10px;padding:9px 11px;font-size:12.5px;box-shadow:0 6px 20px rgba(0,0,0,.18);display:none;z-index:9;line-height:1.5}
+details summary{cursor:pointer;color:var(--ink2);min-height:32px}
+details ul{color:var(--ink2);font-size:13.5px}
+
+.proj{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.4fr);gap:24px;margin-top:12px}
+@media(max-width:900px){.proj{grid-template-columns:minmax(0,1fr)}}
+.big{font-size:44px;font-weight:800;letter-spacing:-.02em;line-height:1}
+.comp{display:grid;gap:8px;margin-top:14px}
+.comp .r{display:grid;grid-template-columns:minmax(0,1.6fr) minmax(0,1fr) 92px;gap:10px;align-items:center;font-size:13.5px}
+.comp .r .t{color:var(--ink2)}
+.comp .r .b{height:12px;border-radius:3px}
+.comp .r .v{text-align:right;font-variant-numeric:tabular-nums;font-weight:600}
+.comp .tot{border-top:1px solid var(--grid);padding-top:8px}
+.note{color:var(--ink2);font-size:12.5px;margin-top:12px}
+.lagrow{display:grid;grid-template-columns:44px minmax(0,1fr) 52px;gap:10px;align-items:center;font-size:12.5px;margin:4px 0}
+.lagbar{display:flex;height:14px;border-radius:3px;overflow:hidden;gap:1px;background:var(--grid)}
+.lagbar span{height:100%}
+.callout{background:var(--accentSoft);border-radius:10px;padding:10px 12px;font-size:14px;margin-top:10px}
+@media(max-width:600px){.tools input{min-width:0;width:100%}.kpi .v{font-size:24px}}
+</style>
+</head>
+<body>
+<header class="band">
+  <div class="wrap">
+    <div>
+      <div class="kicker">Cruce de ventas (funnel) con facturación · 2026</div>
+      <h1 id="headline">Cobro de ventas</h1>
+      <div class="meta" id="meta"></div>
+    </div>
+    <div class="ctl">
+      <div class="seg" id="fCanal" role="group" aria-label="Canal"></div>
+      <select id="fProd" aria-label="Línea de producto"></select>
+      <span class="ctlTag" id="ctlTag"></span>
+    </div>
+  </div>
+</header>
+
+<div class="wrap"><nav class="months" id="months" aria-label="Mes de venta"></nav></div>
+
+<main class="wrap">
+  <section class="kpis" id="kpis"></section>
+
+
+  <section class="card" id="projCard">
+    <h2>Proyección de facturación de diciembre</h2>
+    <div class="sub" id="projSub"></div>
+    <div class="proj">
+      <div>
+        <div class="sub">Neto estimado</div>
+        <div class="big" id="projBig"></div>
+        <div class="sub" id="projRange" style="margin-top:6px"></div>
+        <div class="comp" id="projComp"></div>
+      </div>
+      <div>
+        <div class="legend"><span class="badge"><span class="dot" style="background:var(--s1)"></span>Neto facturado</span><span class="badge"><span class="dot" style="background:var(--s1);opacity:.35"></span>Diciembre estimado, con rango</span></div>
+        <svg id="chProj" height="260" aria-label="Neto facturado por mes y proyección de diciembre"></svg>
+      </div>
+    </div>
+    <div class="note" id="projNote"></div>
+  </section>
+
+  <section class="card">
+    <h2>Cruce por canal y mes</h2>
+    <div class="sub">Porcentaje de ventas comisionables que ya aparecen pagadas en facturación. Pulsa una celda para filtrar.</div>
+    <div class="scroll" style="margin-top:10px"><table class="mx" id="tMx"></table></div>
+  </section>
+
+  <section class="grid2">
+    <div class="card">
+      <h2>Estado de cobro de las ventas activadas</h2>
+      <div class="sub">Líneas de pedido por mes de venta.</div>
+      <div class="legend" id="legEst"></div>
+      <svg id="chEst" height="300" aria-label="Estado de cobro por mes"></svg>
+    </div>
+    <div class="card">
+      <h2>Importe facturado por mes de venta</h2>
+      <div class="sub">Comisión e incentivo arriba, decomisiones y penalizaciones abajo.</div>
+      <div class="legend"><span class="badge"><span class="dot" style="background:var(--s1)"></span>Abonado</span><span class="badge"><span class="dot" style="background:var(--neg)"></span>Revertido</span></div>
+      <svg id="chEur" height="300" aria-label="Importe por mes"></svg>
+    </div>
+  </section>
+
+
+  <section class="card">
+    <h2>Funnel vs facturación: mes en que se factura</h2>
+    <div class="sub">Compara el mes de facturación que marca el funnel (Fecha Certificado) con el mes en que la venta aparece por primera vez con comisión en la factura.</div>
+    <div class="callout" id="cmpCall"></div>
+    <div class="grid2" style="margin-top:14px">
+      <div>
+        <h3 style="font-size:15px">Qué se factura cada mes</h3>
+        <div class="sub">La factura del mes = comisión de altas nuevas + incentivos − decomisiones + ajustes.</div>
+        <div class="scroll" style="margin-top:8px"><table id="tCmp"></table></div>
+      </div>
+      <div>
+        <h3 style="font-size:15px">Cuánto tarda en facturarse una venta</h3>
+        <div class="legend" id="lagLeg"></div>
+        <div id="lagRows"></div>
+      </div>
+    </div>
+  </section>
+
+  <section class="card">
+    <div class="row">
+      <div><h2>Ventas no cobradas o revertidas</h2><div class="sub" id="detCount"></div></div>
+      <div class="tools">
+        <select id="fEst" aria-label="Estado de cobro"></select>
+        <input type="search" id="q" placeholder="Buscar contrato, pedido o agente">
+        <button id="csv">Descargar CSV</button>
+      </div>
+    </div>
+    <div class="scroll tall"><table id="tDet"></table></div>
+  </section>
+
+  <section class="card">
+    <h2>Resúmenes</h2>
+    <div class="tabs" role="tablist" id="tabs"></div>
+    <div class="scroll tall" style="margin-top:6px"><table id="tRes"></table></div>
+  </section>
+
+  <section class="card">
+    <details>
+      <summary>Cómo se calcula</summary>
+      <ul>
+        <li>Cada línea de venta se cruza con la facturación por <b>Contrato = Línea Contrato</b>. El canal (Inbound / Outbound) sale de la columna Canal.</li>
+        <li><b>Pagada</b>: aparece en facturación con importe neto mayor que 0.</li>
+        <li><b>Pagada y revertida</b>: se pagó, pero las decomisiones dejan el neto en 0 o negativo (normalmente baja del cliente).</li>
+        <li><b>Pendiente en plazo</b>: activada, aún sin certificar, motivo «En periodo de certificación».</li>
+        <li><b>No comisionable</b>: activada, pero el producto no comisiona o el CUPS/servicio ya se comisionó en el último año.</li>
+        <li><b>Activa sin pago</b>: activada, sin certificar y sin motivo que lo justifique. Es la alerta a reclamar.</li>
+        <li>% cobro = (pagadas + pagadas y revertidas) / ventas activadas comisionables.</li>
+        <li>El control cruzado comprueba que el indicador «Certificada» y el «Importe Total» del funnel coinciden con la facturación.</li>
+      </ul>
+    </details>
+  </section>
+</main>
+<div class="tip" id="tip"></div>
+<script src="data.js"></script>
+<script>
+{
+const D = window.DATA;
+const MES = {1:"Ene",2:"Feb",3:"Mar",4:"Abr",5:"May",6:"Jun",7:"Jul",8:"Ago",9:"Sep",10:"Oct",11:"Nov",12:"Dic"};
+const MESL = {1:"Enero",2:"Febrero",3:"Marzo",4:"Abril",5:"Mayo",6:"Junio",7:"Julio",8:"Agosto",9:"Septiembre",10:"Octubre",11:"Noviembre",12:"Diciembre"};
+const EST = [
+  {k:"Pagada", c:"var(--good)"},
+  {k:"Pagada y revertida", c:"var(--serious)"},
+  {k:"Pendiente en plazo", c:"var(--warning)"},
+  {k:"No comisionable", c:"var(--neutral)"},
+  {k:"Activa sin pago", c:"var(--critical)"},
+];
+const nf = new Intl.NumberFormat("es-ES",{useGrouping:"always"});
+const ef = new Intl.NumberFormat("es-ES",{style:"currency",currency:"EUR",maximumFractionDigits:0,useGrouping:"always"});
+const pf = v => isFinite(v) ? (Math.floor(v*1000)/10).toLocaleString("es-ES",{maximumFractionDigits:1})+" %" : "–";
+const esc = v => String(v ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const $ = id => document.getElementById(id);
+const tip = $("tip");
+const facSet = new Set(D.mesesFacturacion);
+const months = D.mesesFunnel;
+const hasAlert = D.detalle.some(r=>r[8]==="Activa sin pago");
+const S = {mes:"all", canal:"all", prod:"all", est: hasAlert?"Activa sin pago":"Pendiente en plazo", q:"", tab:"mes"};
+const okC = c => S.canal==="all"||c===S.canal;
+const okM = m => S.mes==="all"||String(m)===S.mes;
+const okP = p => S.prod==="all"||p===S.prod;
+
+const rng=a=>a.length?`${MESL[a[0]].toLowerCase()} a ${MESL[a[a.length-1]].toLowerCase()}`:"–";
+$("meta").textContent = `Ventas de ${rng(D.mesesFunnel)} · Facturación de ${rng(D.mesesFacturacion)} · Datos del ${D.generado}`;
+const c0=D.control, okCtl=(c0.certificadasSinFactura+c0.facturadasNoCertificadas+c0.importeDistinto)===0;
+$("ctlTag").textContent = okCtl ? "✓ Funnel y facturación cuadran al 100 %" : "⚠ Hay diferencias entre funnel y facturación";
+
+const fc=$("fCanal");
+[["all","Todos"], ...D.canales.map(c=>[c,c])].forEach(([v,t])=>{
+  const b=document.createElement("button"); b.textContent=t; b.dataset.v=v;
+  b.onclick=()=>{S.canal=v; render();}; fc.appendChild(b);
+});
+const prods=[...new Set(D.agg.map(r=>r.prod))].sort();
+$("fProd").innerHTML = `<option value="all">Todas las líneas</option>` + prods.map(p=>`<option value="${esc(p)}">${esc(p)}</option>`).join("");
+$("fProd").onchange = e => {S.prod=e.target.value; render();};
+$("fEst").innerHTML = ["Activa sin pago","Pendiente en plazo","No comisionable","Pagada y revertida","Con decomisión (todas)","Todas"].map(x=>`<option ${x===S.est?"selected":""}>${x}</option>`).join("");
+$("fEst").onchange = e => {S.est=e.target.value; renderDetail();};
+$("q").oninput = e => {S.q=e.target.value.trim().toLowerCase(); renderDetail();};
+$("legEst").innerHTML = EST.map(e=>`<span class="badge"><span class="dot" style="background:${e.c}"></span>${e.k}</span>`).join("");
+const TABS=[["mes","Por mes"],["canal","Por canal"],["prod","Por línea de producto"],["fac","Facturación recibida"]];
+$("tabs").innerHTML = TABS.map(([k,t])=>`<button role="tab" data-k="${k}">${t}</button>`).join("");
+$("tabs").querySelectorAll("button").forEach(b=>b.onclick=()=>{S.tab=b.dataset.k; renderTabs();});
+
+const empty = () => ({n:0,abonado:0,revertido:0,neto:0,est:{}});
+function sumBy(rs, keyFn){ const m=new Map(); rs.forEach(r=>{const k=keyFn(r); const o=m.get(k)||empty(); o.n+=r.n; o.abonado+=r.abonado; o.revertido+=r.revertido; o.neto+=r.neto; o.est[r.estado]=(o.est[r.estado]||0)+r.n; m.set(k,o);}); return m; }
+function merge(list){ return list.reduce((a,o)=>{a.n+=o.n;a.abonado+=o.abonado;a.revertido+=o.revertido;a.neto+=o.neto;for(const k in o.est)a.est[k]=(a.est[k]||0)+o.est[k];return a;},empty()); }
+function stats(o){
+  o=o||empty(); const g=k=>o.est[k]||0;
+  const pag=g("Pagada")+g("Pagada y revertida");
+  const act=pag+g("Pendiente en plazo")+g("No comisionable")+g("Activa sin pago");
+  const comis=pag+g("Pendiente en plazo")+g("Activa sin pago");
+  return {ventas:o.n, act, pag, pagadaNeta:g("Pagada"), rev:g("Pagada y revertida"), pend:g("Pendiente en plazo"), noCom:g("No comisionable"), sinPago:g("Activa sin pago"), noAct:g("No activada"), comis, pct: comis? pag/comis : NaN, abonado:o.abonado, revertido:o.revertido, neto:o.neto};
+}
+function status(x, m){
+  if(x.sinPago) return {cls:"bad", txt:`⚠ ${nf.format(x.sinPago)} sin cobrar`, short:`⚠ ${nf.format(x.sinPago)}`, tile:`⚠ ${nf.format(x.sinPago)} sin pago`};
+  if(m && !facSet.has(m)) return x.act ? {cls:"wait", txt:"⏳ sin facturar aún", short:"⏳", tile:"⏳ sin facturar"} : {cls:"none", txt:"sin ventas", short:"", tile:"sin ventas"};
+  if(!x.comis) return {cls:"none", txt:"sin ventas", short:"", tile:"sin ventas"};
+  if(x.pend) return {cls:"wait", txt:`⏳ ${nf.format(x.pend)} pendientes`, short:`⏳ ${nf.format(x.pend)}`, tile:`⏳ ${nf.format(x.pend)} pend.`};
+  return {cls:"ok", txt:"✓ al día", short:"✓", tile:"✓ al día"};
+}
+const pctOf = (x,m) => (m && !facSet.has(m)) || !x.comis ? "–" : pf(x.pct);
+
+function render(){
+  fc.querySelectorAll("button").forEach(b=>b.setAttribute("aria-pressed", b.dataset.v===S.canal));
+  const base = D.agg.filter(r=>okC(r.canal)&&okP(r.prod));
+  const byM = sumBy(base, r=>r.mes);
+  const ms = months.map(m=>({m, ...stats(byM.get(m))}));
+  const year = stats(merge([...byM.values()]));
+  const cur = S.mes==="all" ? year : ms.find(x=>String(x.m)===S.mes);
+
+  const scope = (S.canal==="all"?"":` en ${S.canal}`) + (S.mes==="all"?"":` · ${MESL[+S.mes].toLowerCase()}`);
+  $("headline").textContent = S.mes!=="all" && !facSet.has(+S.mes) ? `${MESL[+S.mes]}: aún sin facturación${S.canal==="all"?"":" en "+S.canal}`
+    : cur.sinPago ? `${nf.format(cur.sinPago)} ${cur.sinPago===1?"venta activada sigue":"ventas activadas siguen"} sin cobrar${scope}`
+    : `Todo cobrado o en plazo${scope}`;
+
+  const tiles = [{m:"all", label:"Año", x:year}, ...ms.map(x=>({m:String(x.m), label:MES[x.m], x}))];
+  $("months").innerHTML = tiles.map(t=>{
+    const x=t.x, mm=t.m==="all"?null:+t.m, st=status(x, mm), tot=x.comis||1;
+    const sg=[["var(--good)",x.pagadaNeta],["var(--serious)",x.rev],["var(--warning)",x.pend],["var(--critical)",x.sinPago]].filter(s=>s[1]>0);
+    return `<button class="mt" data-m="${t.m}" aria-pressed="${S.mes===t.m}" title="${t.m==="all"?"Todo el año":MESL[+t.m]}: ${st.txt}" aria-label="${t.m==="all"?"Todo el año":MESL[+t.m]}, ${pctOf(x,mm)} cobrado, ${st.txt}">
+      <span class="mn">${t.label}</span><span class="pc">${pctOf(x,mm)}</span>
+      <span class="bar">${sg.map(s=>`<span style="width:${s[1]/tot*100}%;background:${s[0]}"></span>`).join("")}</span>
+      <span class="st ${st.cls}">${st.tile}</span></button>`;}).join("");
+  $("months").querySelectorAll(".mt").forEach(b=>b.onclick=()=>{S.mes=b.dataset.m; render();});
+
+  $("kpis").innerHTML = [
+    {l:"Ventas activadas", v:nf.format(cur.act), n:`de ${nf.format(cur.ventas)} líneas vendidas`},
+    {l:"Cobradas", v:pf(cur.pct), n:`${nf.format(cur.pag)} de ${nf.format(cur.comis)} comisionables`},
+    {l:"Sin cobrar", v:(cur.sinPago?"⚠ ":"✓ ")+nf.format(cur.sinPago), n: cur.sinPago?"activadas sin motivo, a reclamar":"nada pendiente de reclamar", cls: cur.sinPago?"alert":"ok"},
+    {l:"Pendientes en plazo", v:nf.format(cur.pend), n:"en periodo de certificación"},
+    {l:"Neto facturado", v:ef.format(cur.neto), n:`${ef.format(cur.revertido)} en decomisiones`},
+  ].map(k=>`<div class="kpi ${k.cls||""}"><div class="l">${k.l}</div><div class="v">${k.v}</div><div class="n">${k.n}</div></div>`).join("");
+
+  const mxRows = D.canales.map(c=>({c, by: sumBy(D.agg.filter(r=>r.canal===c&&okP(r.prod)), r=>r.mes)}));
+  mxRows.push({c:"Total", by: sumBy(D.agg.filter(r=>okP(r.prod)), r=>r.mes)});
+  $("tMx").innerHTML = `<thead><tr><th class="l">Canal</th>${months.map(m=>`<th>${MES[m]}</th>`).join("")}<th>Año</th></tr></thead><tbody>`+
+    mxRows.map(row=>{
+      const isOn = c => (row.c==="Total"?S.canal==="all":S.canal===row.c);
+      const cells = months.map(m=>{const x=stats(row.by.get(m)); const st=status(x,m);
+        return `<td><div class="cell ${st.cls} ${isOn()&&S.mes===String(m)?"on":""}" data-c="${row.c}" data-m="${m}"><b>${pctOf(x,m)}</b><small>${st.short}</small></div></td>`;}).join("");
+      const y=stats(merge([...row.by.values()])), sy=status(y,null);
+      return `<tr><td>${row.c}</td>${cells}<td><div class="cell ${sy.cls} ${isOn()&&S.mes==="all"?"on":""}" data-c="${row.c}" data-m="all"><b>${pf(y.pct)}</b><small>${sy.short}</small></div></td></tr>`;
+    }).join("")+"</tbody>";
+  $("tMx").querySelectorAll(".cell").forEach(el=>el.onclick=()=>{ S.canal = el.dataset.c==="Total" ? "all" : el.dataset.c; S.mes=el.dataset.m; render(); });
+
+  chartEstados(ms); chartEur(ms); renderProj(); renderCmp();
+  renderTabs(); renderDetail();
+}
+
+
+function renderProj(){
+  const P=D.proyeccion; if(!P) return;
+  const chs=Object.keys(P.canales).filter(okC); const sum=k=>chs.reduce((a,c)=>a+(P.canales[c][k]||0),0);
+  const tot=sum("total");
+  $("projBig").textContent=ef.format(tot);
+  $("projRange").textContent=`Rango probable: ${ef.format(sum("bajo"))} a ${ef.format(sum("alto"))}`;
+  $("projSub").textContent=`${S.canal==="all"?"Inbound y Outbound":S.canal} · calculado con datos hasta el ${P.supuestos.datosHasta.split("-").reverse().join("/")} y corte de lote el ${P.supuestos.corte.split("-").reverse().join("/")}.`;
+  const items=[
+    ["Ventas ya activadas pendientes de certificar", sum("pendientesEur"), `${nf.format(sum("pendientes"))} líneas`],
+    ["Activaciones que faltan hasta el corte", sum("extraEur"), `≈ ${nf.format(sum("extraLineas"))} líneas`],
+    ["Incentivo trimestral", sum("incentivo"), "media de mar, jun y sep"],
+    ["Decomisiones y penalizaciones", sum("decomision"), "media de los últimos 3 meses"],
+  ];
+  const mx=Math.max(...items.map(i=>Math.abs(i[1])),1);
+  $("projComp").innerHTML=items.map(([t,v,n])=>`<div class="r"><div><div>${t}</div><div class="t" style="font-size:12px">${n}</div></div><div><div class="b" style="width:${Math.abs(v)/mx*100}%;background:${v<0?"var(--neg)":"var(--s1)"}"></div></div><div class="v">${ef.format(v)}</div></div>`).join("")+
+    `<div class="r tot"><div><b>Total estimado</b></div><div></div><div class="v">${ef.format(tot)}</div></div>`;
+  $("projNote").textContent="Supuestos: las ventas activadas antes del corte se facturan en el mismo mes (así ha pasado con el 95 % de las ventas de 2026; las activadas después del día 25 pasan al mes siguiente). Las activaciones que faltan se estiman al ritmo diario de lo que va de diciembre. El importe por línea es la comisión media de los últimos 3 meses por canal y producto. El incentivo es trimestral (se pagó en marzo, junio y septiembre), así que se espera en diciembre.";
+  // chart
+  const svg=$("chProj"), W=svg.clientWidth||600, H=260, L=74, R=6, T=16, B=26, iw=W-L-R, ih=H-T-B;
+  const hist={}; chs.forEach(c=>P.canales[c].historico.forEach(h=>hist[h.mes]=(hist[h.mes]||0)+h.neto));
+  const ms=Object.keys(hist).map(Number).sort((a,b)=>a-b); const all=[...ms,12];
+  const tk=ticks(Math.max(...Object.values(hist), sum("alto"),1)); const max=tk[tk.length-1];
+  const y=v=>T+ih-Math.max(0,v)/max*ih; const bw=iw/all.length; const w=Math.min(36,bw*0.62);
+  let s2=""; tk.forEach(t=>{s2+=`<line x1="${L}" x2="${W-R}" y1="${y(t)}" y2="${y(t)}" stroke="var(--grid)"/><text x="${L-6}" y="${y(t)+4}" text-anchor="end">${ef.format(t)}</text>`;});
+  all.forEach((m,i)=>{const cx=L+bw*i+bw/2; const v=m===12?tot:hist[m];
+    s2+=bar(cx,w,y(0),y(v),"var(--s1)",m===12?.35:1,true);
+    if(m===12){ s2+=`<line x1="${cx}" x2="${cx}" y1="${y(sum("alto"))}" y2="${y(sum("bajo"))}" stroke="var(--ink)" stroke-width="1.5"/><line x1="${cx-6}" x2="${cx+6}" y1="${y(sum("alto"))}" y2="${y(sum("alto"))}" stroke="var(--ink)" stroke-width="1.5"/><line x1="${cx-6}" x2="${cx+6}" y1="${y(sum("bajo"))}" y2="${y(sum("bajo"))}" stroke="var(--ink)" stroke-width="1.5"/><text class="lbl" x="${cx}" y="${y(sum("alto"))-6}" text-anchor="middle">Est.</text>`; }
+    s2+=`<text x="${cx}" y="${H-8}" text-anchor="middle">${MES[m]}</text><rect x="${L+bw*i}" y="${T}" width="${bw}" height="${ih}" fill="transparent" class="hit" data-m="${m}"/>`;});
+  s2+=`<line x1="${L}" x2="${W-R}" y1="${y(0)}" y2="${y(0)}" stroke="var(--axis)"/>`;
+  svg.setAttribute("viewBox",`0 0 ${W} ${H}`); svg.innerHTML=s2;
+  svg.querySelectorAll(".hit").forEach(h=>{const m=+h.dataset.m; hover(h, m===12?`<b>Diciembre (estimado)</b><br>${ef.format(tot)}<br>Rango: ${ef.format(sum("bajo"))} a ${ef.format(sum("alto"))}`:`<b>${MESL[m]}</b><br>Neto facturado: ${ef.format(hist[m])}`);});
+}
+function renderCmp(){
+  const rows=(D.comparativa||[]).filter(r=>okC(r.canal));
+  const by={}; rows.forEach(r=>{const o=by[r.mes]||(by[r.mes]={mes:r.mes}); for(const k in r) if(typeof r[k]==="number"&&k!=="mes") o[k]=(o[k]||0)+r[k];});
+  const ms=Object.keys(by).map(Number).sort((a,b)=>a-b);
+  const fl=ms.reduce((a,m)=>a+by[m].funnelLineas,0), co=ms.reduce((a,m)=>a+by[m].coinciden,0);
+  const fuera=ms.reduce((a,m)=>a+by[m].facturaAltas-by[m].funnelLineas,0);
+  $("cmpCall").innerHTML = fl===co ? `<b class="okTxt">✓ Coinciden al 100 %.</b> Las ${nf.format(fl)} ventas que el funnel marca como facturadas aparecen en la factura en el mismo mes que indica el funnel. La diferencia entre el importe del funnel y el total facturado se debe a incentivos, decomisiones y ${nf.format(fuera)} altas de ventas anteriores a enero.`
+    : `<b class="warnTxt">⚠ ${nf.format(fl-co)} ventas</b> tienen un mes de facturación en el funnel distinto al de la factura (de ${nf.format(fl)}).`;
+  $("tCmp").innerHTML=`<thead><tr><th>Mes factura</th><th>Ventas funnel</th><th>Altas factura</th><th>Coinciden</th><th>Comisión altas</th><th>Incentivo</th><th>Decomisión</th><th>Otros ajustes</th><th>Total facturado</th></tr></thead><tbody>`+
+    ms.map(m=>{const r=by[m]; return `<tr><td>${MESL[m]}</td><td>${nf.format(r.funnelLineas)}</td><td>${nf.format(r.facturaAltas)}</td><td class="${r.coinciden===r.funnelLineas?'okTxt':'warnTxt'}">${r.coinciden===r.funnelLineas?'✓ ':''}${pf(r.funnelLineas?r.coinciden/r.funnelLineas:NaN)}</td><td>${ef.format(r.comisionAltasFunnel)}</td><td>${ef.format(r.incentivo)}</td><td>${ef.format(r.decomision)}</td><td>${ef.format(r.total-r.comisionAltasFunnel-r.incentivo-r.decomision)}</td><td><b>${ef.format(r.total)}</b></td></tr>`;}).join("")+
+    `</tbody>`;
+  const LAG=[[0,"Mismo mes","var(--good)"],[1,"Mes siguiente","var(--warning)"],[2,"2 meses","var(--serious)"],[3,"3 o más","var(--critical)"]];
+  $("lagLeg").innerHTML=LAG.map(l=>`<span class="badge"><span class="dot" style="background:${l[2]}"></span>${l[1]}</span>`).join("");
+  const lb={}; (D.lag||[]).filter(r=>okC(r.canal)).forEach(r=>{(lb[r.mes]=lb[r.mes]||{})[r.lag]=((lb[r.mes]||{})[r.lag]||0)+r.n;});
+  $("lagRows").innerHTML=Object.keys(lb).map(Number).sort((a,b)=>a-b).map(m=>{const o=lb[m]; const t=Object.values(o).reduce((a,b)=>a+b,0);
+    return `<div class="lagrow" title="${MESL[m]}: ${LAG.map(l=>l[1]+" "+pf((o[l[0]]||0)/t)).join(", ")}"><span>${MES[m]}</span><span class="lagbar">${LAG.map(l=>o[l[0]]?`<span style="width:${o[l[0]]/t*100}%;background:${l[2]}"></span>`:"").join("")}</span><span style="text-align:right">${pf((o[0]||0)/t)}</span></div>`;}).join("")+
+    `<div class="note">Porcentaje = ventas facturadas el mismo mes en que se vendieron. Las de noviembre aún no pueden tener retraso.</div>`;
+}
+
+function ticks(max){const raw=max/4; const p=Math.pow(10,Math.floor(Math.log10(raw||1))); const st=[1,2,2.5,5,10].map(x=>x*p).find(x=>x>=raw); const t=[]; for(let v=0;v<=max+st*0.001;v+=st)t.push(v); if(t[t.length-1]<max)t.push(t[t.length-1]+st); return t;}
+function bar(cx,w,yBase,yTop,fill,op,up){
+  const h=Math.abs(yBase-yTop); if(h<0.5) return ""; const r=Math.min(4,h,w/2);
+  return up ? `<path d="M${cx-w/2},${yBase} V${yTop+r} q0,-${r} ${r},-${r} H${cx+w/2-r} q${r},0 ${r},${r} V${yBase} Z" fill="${fill}" opacity="${op}"/>`
+            : `<path d="M${cx-w/2},${yBase} V${yTop-r} q0,${r} ${r},${r} H${cx+w/2-r} q${r},0 ${r},-${r} V${yBase} Z" fill="${fill}" opacity="${op}"/>`;
+}
+function axisLabel(x,cx,H){ return `<text x="${cx}" y="${H-8}" text-anchor="middle" ${S.mes===String(x.m)?'class="lbl"':''}>${MES[x.m]}</text>`; }
+function chartEstados(ms){
+  const svg=$("chEst"), W=svg.clientWidth||560, H=300, L=46, R=6, T=20, B=26, iw=W-L-R, ih=H-T-B;
+  const tk=ticks(Math.max(...ms.map(x=>x.act),1)); const max=tk[tk.length-1];
+  const y=v=>T+ih-v/max*ih; const bw=iw/ms.length; const w=Math.min(40,bw*0.62);
+  let s="";
+  tk.forEach(t=>{s+=`<line x1="${L}" x2="${W-R}" y1="${y(t)}" y2="${y(t)}" stroke="var(--grid)"/><text x="${L-6}" y="${y(t)+4}" text-anchor="end">${nf.format(t)}</text>`;});
+  ms.forEach((x,i)=>{
+    const cx=L+bw*i+bw/2; const op=okM(x.m)?1:.3; let acc=0;
+    const vals=[x.pagadaNeta,x.rev,x.pend,x.noCom,x.sinPago]; const live=EST.map((e,j)=>[e,vals[j]]).filter(v=>v[1]>0);
+    live.forEach(([e,v],j)=>{ const y0=y(acc), y1=y(acc+v); acc+=v;
+      s+= j===live.length-1 ? bar(cx,w,y0,y1,e.c,op,true) : `<rect x="${cx-w/2}" y="${y1+1}" width="${w}" height="${Math.max(0,y0-y1-2)}" fill="${e.c}" opacity="${op}"/>`; });
+    s+=axisLabel(x,cx,H);
+    if(facSet.has(x.m)&&x.comis&&bw>36) s+=`<text class="lbl" x="${cx}" y="${y(x.act)-6}" text-anchor="middle" opacity="${op}">${(Math.floor(x.pct*1000)/10).toLocaleString("es-ES")}%</text>`;
+    s+=`<rect x="${L+bw*i}" y="${T}" width="${bw}" height="${ih}" fill="transparent" data-i="${i}" class="hit" style="cursor:pointer"/>`;
+  });
+  s+=`<line x1="${L}" x2="${W-R}" y1="${y(0)}" y2="${y(0)}" stroke="var(--axis)"/>`;
+  svg.setAttribute("viewBox",`0 0 ${W} ${H}`); svg.innerHTML=s;
+  svg.querySelectorAll(".hit").forEach(h=>{const x=ms[+h.dataset.i];
+    hover(h, `<b>${MESL[x.m]}</b>${facSet.has(x.m)?"":" · sin facturación aún"}<br>Activadas: ${nf.format(x.act)}<br>${EST.map((e,j)=>`<span class="dot" style="background:${e.c}"></span> ${e.k}: ${nf.format([x.pagadaNeta,x.rev,x.pend,x.noCom,x.sinPago][j])}`).join("<br>")}<br>% cobro: <b>${pctOf(x,x.m)}</b>`);
+    h.onclick=()=>{S.mes=String(x.m); render();};});
+}
+function chartEur(ms){
+  const svg=$("chEur"), W=svg.clientWidth||560, H=300, L=74, R=6, T=20, B=26, iw=W-L-R, ih=H-T-B;
+  const tp=ticks(Math.max(...ms.map(x=>x.abonado),1)), tn=ticks(Math.max(...ms.map(x=>-x.revertido),1));
+  const maxP=tp[tp.length-1], maxN=tn[tn.length-1];
+  const y=v=>T+(maxP-v)/(maxP+maxN)*ih; const bw=iw/ms.length; const w=Math.min(40,bw*0.62);
+  let s="";
+  [...tp, ...tn.slice(1).map(v=>-v)].forEach(t=>{const yy=y(t); s+=`<line x1="${L}" x2="${W-R}" y1="${yy}" y2="${yy}" stroke="var(--grid)"/><text x="${L-6}" y="${yy+4}" text-anchor="end">${ef.format(t)}</text>`;});
+  ms.forEach((x,i)=>{
+    const cx=L+bw*i+bw/2; const op=okM(x.m)?1:.3;
+    s+=bar(cx,w,y(0)-1,y(x.abonado),"var(--s1)",op,true);
+    s+=bar(cx,w,y(0)+1,y(x.revertido),"var(--neg)",op,false);
+    s+=axisLabel(x,cx,H);
+    s+=`<rect x="${L+bw*i}" y="${T}" width="${bw}" height="${ih}" fill="transparent" data-i="${i}" class="hit" style="cursor:pointer"/>`;
+  });
+  s+=`<line x1="${L}" x2="${W-R}" y1="${y(0)}" y2="${y(0)}" stroke="var(--axis)"/>`;
+  svg.setAttribute("viewBox",`0 0 ${W} ${H}`); svg.innerHTML=s;
+  svg.querySelectorAll(".hit").forEach(h=>{const x=ms[+h.dataset.i];
+    hover(h, `<b>${MESL[x.m]}</b><br><span class="dot" style="background:var(--s1)"></span> Abonado: ${ef.format(x.abonado)}<br><span class="dot" style="background:var(--neg)"></span> Revertido: ${ef.format(x.revertido)}<br>Neto: <b>${ef.format(x.neto)}</b>`);
+    h.onclick=()=>{S.mes=String(x.m); render();};});
+}
+function hover(el, html){
+  el.addEventListener("mousemove", e=>{tip.innerHTML=html; tip.style.display="block"; const r=tip.getBoundingClientRect(); let x=e.clientX+14, yy=e.clientY+14; if(x+r.width>innerWidth)x=e.clientX-r.width-14; if(yy+r.height>innerHeight)yy=e.clientY-r.height-14; tip.style.left=x+"px"; tip.style.top=yy+"px";});
+  el.addEventListener("mouseleave", ()=>tip.style.display="none");
+}
+
+function renderTabs(){
+  $("tabs").querySelectorAll("button").forEach(b=>b.setAttribute("aria-selected", b.dataset.k===S.tab));
+  const head=`<thead><tr><th>__</th><th>Vendidas</th><th>No activadas</th><th>Activadas</th><th>Cobradas</th><th>% cobro</th><th>Revertidas</th><th>Pendientes</th><th>No comisionables</th><th>Sin cobrar</th><th>Abonado</th><th>Decomisión</th><th>Neto</th></tr></thead>`;
+  const line=x=>`<tr class="${x.sel?"sel":""}"><td>${x.label}</td><td>${nf.format(x.ventas)}</td><td>${nf.format(x.noAct)}</td><td>${nf.format(x.act)}</td><td>${nf.format(x.pag)}</td><td>${x.pctTxt??pf(x.pct)}</td><td>${nf.format(x.rev)}</td><td>${nf.format(x.pend)}</td><td>${nf.format(x.noCom)}</td><td class="${x.sinPago?'warnTxt':''}">${x.sinPago?'⚠ ':''}${nf.format(x.sinPago)}</td><td>${ef.format(x.abonado)}</td><td>${ef.format(x.revertido)}</td><td><b>${ef.format(x.neto)}</b></td></tr>`;
+  let html="";
+  if(S.tab==="mes"){
+    const by=sumBy(D.agg.filter(r=>okC(r.canal)&&okP(r.prod)), r=>r.mes);
+    html=head.replace("__","Mes de venta")+"<tbody>"+months.map(m=>{const x=stats(by.get(m)); return line({label:MESL[m]+(facSet.has(m)?"":" ⏳"), sel:S.mes===String(m), pctTxt:pctOf(x,m), ...x});}).join("")+"</tbody>";
+  } else if(S.tab==="canal"){
+    const by=sumBy(D.agg.filter(r=>okM(r.mes)&&okP(r.prod)), r=>r.canal);
+    html=head.replace("__","Canal")+"<tbody>"+D.canales.map(c=>line({label:c, sel:S.canal===c, ...stats(by.get(c))})).join("")+"</tbody>";
+  } else if(S.tab==="prod"){
+    const by=sumBy(D.agg.filter(r=>okC(r.canal)&&okM(r.mes)), r=>r.prod);
+    html=head.replace("__","Línea")+"<tbody>"+[...by.entries()].sort((a,b)=>b[1].n-a[1].n).map(([p,o])=>line({label:esc(p), sel:S.prod===p, ...stats(o)})).join("")+"</tbody>";
+  } else {
+    const cols=["Comisión","Incentivo","Decomisión","Penalización"];
+    const ms=[...new Set(D.facturacionPorMes.map(r=>r.mes))].sort((a,b)=>a-b);
+    html=`<thead><tr><th>Mes de certificación</th>${cols.map(c=>`<th>${c}</th>`).join("")}<th>Neto</th><th>De ventas anteriores a ${MESL[months[0]].toLowerCase()}</th></tr></thead><tbody>`+
+      ms.map(m=>{const r={}; D.facturacionPorMes.filter(x=>x.mes===m&&okC(x.canal)).forEach(x=>cols.forEach(c=>r[c]=(r[c]||0)+(x[c]||0))); const net=cols.reduce((s,c)=>s+(r[c]||0),0);
+        const pv=D.previas.filter(p=>p.mes===m&&okC(p.canal)); const pn=pv.reduce((s,p)=>s+p.neto,0), pc=pv.reduce((s,p)=>s+p.n,0);
+        return `<tr><td>${MESL[m]}</td>${cols.map(c=>`<td>${ef.format(r[c]||0)}</td>`).join("")}<td><b>${ef.format(net)}</b></td><td>${pc?ef.format(pn)+` (${nf.format(pc)} contratos)`:"–"}</td></tr>`}).join("")+"</tbody>";
+  }
+  $("tRes").innerHTML=html;
+}
+
+const C = Object.fromEntries(D.detalleCols.map((c,i)=>[c,i]));
+const ANON = !D.detalle.some(r=>r[C.contrato]);
+if(ANON) $("q").placeholder="Buscar producto";
+let detRows=[];
+function renderDetail(){
+  detRows = D.detalle.filter(r=> okC(r[C.canal]) && okM(r[C.mesVenta]) && okP(r[C.linea]) &&
+    (S.est==="Todas" || (S.est==="Con decomisión (todas)" ? r[C.revertido]<0 : r[C.estado]===S.est)) &&
+    (!S.q || [r[C.contrato],r[C.pedido],r[C.agente],r[C.producto]].join(" ").toLowerCase().includes(S.q)));
+  $("detCount").textContent = `${nf.format(detRows.length)} líneas` + (detRows.length>500?" · se muestran las primeras 500, descarga el CSV para verlas todas":"");
+  const head=["Canal","Mes venta","Contrato","Pedido","Línea","Producto","Estado línea","Activación","Días","Estado cobro","Motivo","Abonado","Revertido","Neto","Mes cert.","Agente"];
+  const left=new Set([0,1,2,3,4,5,6,9,10,14,15]);
+  const hide=new Set(ANON?[2,3,15]:[]);
+  const cell=(i,v)=>hide.has(i)?"":`<td class="${left.has(i)?'l':''}">${v}</td>`;
+  $("tDet").innerHTML = `<thead><tr>${head.map((h,i)=>hide.has(i)?"":`<th class="${left.has(i)?'l':''}">${h}</th>`).join("")}</tr></thead><tbody>`+
+    (detRows.length ? detRows.slice(0,500).map(r=>{const e=EST.find(x=>x.k===r[C.estado]);
+      const v=[esc(r[C.canal]),MES[r[C.mesVenta]],esc(r[C.contrato]),esc(r[C.pedido]),esc(r[C.linea]),esc(r[C.producto]),esc(r[C.estadoLinea]),esc(r[C.fechaActivacion]),r[C.dias]??"",
+        `<span class="badge"><span class="dot" style="background:${e?e.c:'var(--neutral)'}"></span>${esc(r[C.estado])}</span>`,esc(r[C.motivo]),ef.format(r[C.abonado]),ef.format(r[C.revertido]),ef.format(r[C.neto]),esc(r[C.mesesCert]),esc(r[C.agente])];
+      return `<tr>${v.map((x,i)=>cell(i,x)).join("")}</tr>`}).join("")
+     : `<tr><td colspan="16" class="l okTxt">✓ No hay líneas en esta categoría con los filtros actuales.</td></tr>`)+"</tbody>";
+}
+$("csv").onclick=()=>{
+  const q=v=>{v=v==null?"":String(v); return /[;"\n]/.test(v)?`"${v.replace(/"/g,'""')}"`:v;};
+  const txt=[D.detalleCols.join(";"), ...detRows.map(r=>r.map(q).join(";"))].join("\n");
+  const a=document.createElement("a"); a.href=URL.createObjectURL(new Blob(["﻿"+txt],{type:"text/csv"})); a.download="detalle_cobro.csv"; a.click();
+};
+render();
+let rt; addEventListener("resize",()=>{clearTimeout(rt); rt=setTimeout(render,150);});
+}
+</script>
+</body>
+</html>
