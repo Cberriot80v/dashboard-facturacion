@@ -13,7 +13,7 @@
   color-scheme:light;
   --page:#f4f5f7;--surface:#ffffff;--ink:#10131a;--ink2:#5d6270;--grid:#e7e7e7;--axis:#c2c2c2;--ring:rgba(16,19,26,.10);
   --band:#10131a;--bandInk:#ffffff;--bandInk2:#b9bfcc;--accent:#0b4f8a;--accentSoft:#e3eef8;
-  --s1:#257de0;--neg:#ec4647;
+  --s1:#257de0;--s2:#f47230;--neg:#ec4647;
   --good:#0aac23;--warning:#fbb315;--serious:#f18a59;--critical:#dc3c3d;--neutral:#a8a8a8;
   --goodText:#006c10;--critText:#b42324;--warnText:#8a5a00;
 }
@@ -21,13 +21,13 @@
   color-scheme:dark;
   --page:#0b0d12;--surface:#161a22;--ink:#eef0f4;--ink2:#9aa0ad;--grid:#2a2f3a;--axis:#474d5a;--ring:rgba(255,255,255,.10);
   --band:#05070b;--accent:#5aa0e0;--accentSoft:#1b2a3d;
-  --s1:#338ced;--neg:#eb6263;--neutral:#6b6b6b;--goodText:#53c556;--critText:#f08080;--warnText:#f2c14e;
+  --s1:#338ced;--s2:#e76624;--neg:#eb6263;--neutral:#6b6b6b;--goodText:#53c556;--critText:#f08080;--warnText:#f2c14e;
 }}
 :root[data-theme=dark]{
   color-scheme:dark;
   --page:#0b0d12;--surface:#161a22;--ink:#eef0f4;--ink2:#9aa0ad;--grid:#2a2f3a;--axis:#474d5a;--ring:rgba(255,255,255,.10);
   --band:#05070b;--accent:#5aa0e0;--accentSoft:#1b2a3d;
-  --s1:#338ced;--neg:#eb6263;--neutral:#6b6b6b;--goodText:#53c556;--critText:#f08080;--warnText:#f2c14e;
+  --s1:#338ced;--s2:#e76624;--neg:#eb6263;--neutral:#6b6b6b;--goodText:#53c556;--critText:#f08080;--warnText:#f2c14e;
 }
 *{box-sizing:border-box;min-width:0}
 body{margin:0;background:var(--page);color:var(--ink);font:15px/1.5 "Libre Franklin",system-ui,-apple-system,"Segoe UI",sans-serif;overflow-x:clip}
@@ -138,6 +138,13 @@ details ul{color:var(--ink2);font-size:13.5px}
 .lagbar{display:flex;height:14px;border-radius:3px;overflow:hidden;gap:1px;background:var(--grid)}
 .lagbar span{height:100%}
 .callout{background:var(--accentSoft);border-radius:10px;padding:10px 12px;font-size:14px;margin-top:10px}
+
+.kpis4{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;margin-top:12px}
+@media(max-width:900px){.kpis4{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.kpis4 .kpi{background:var(--page)}
+.mot{display:grid;gap:6px;margin-top:8px}
+.mot .r{display:grid;grid-template-columns:minmax(0,1fr) 120px 48px;gap:8px;align-items:center;font-size:12.5px}
+.mot .b{height:8px;border-radius:2px;background:var(--neutral)}
 @media(max-width:600px){.tools input{min-width:0;width:100%}.kpi .v{font-size:24px}}
 </style>
 </head>
@@ -179,6 +186,25 @@ details ul{color:var(--ink2);font-size:13.5px}
       </div>
     </div>
     <div class="note" id="projNote"></div>
+  </section>
+
+  <section class="card" id="regCard" hidden>
+    <h2>Regulado · Cuidas</h2>
+    <div class="sub" id="regSub"></div>
+    <div class="kpis4" id="regKpis"></div>
+    <div class="grid2" style="margin-top:14px">
+      <div>
+        <h3 style="font-size:15px">Importe de las ventas gestionadas por mes</h3>
+        <div class="legend"><span class="badge"><span class="dot" style="background:var(--s1)"></span>Recepción (22 €)</span><span class="badge"><span class="dot" style="background:var(--s2)"></span>Emisión (33 €)</span><span class="badge"><span class="dot" style="background:var(--s1);opacity:.35"></span>Diciembre estimado</span></div>
+        <svg id="chReg" height="260" aria-label="Importe regulado por mes"></svg>
+      </div>
+      <div>
+        <h3 style="font-size:15px">Por mes de grabación</h3>
+        <div class="scroll tall" style="margin-top:8px"><table id="tReg"></table></div>
+        <h3 style="font-size:15px;margin-top:14px">Motivos de las no gestionadas</h3>
+        <div class="mot" id="regMot"></div>
+      </div>
+    </div>
   </section>
 
   <section class="card">
@@ -250,6 +276,7 @@ details ul{color:var(--ink2);font-size:13.5px}
         <li><b>No comisionable</b>: activada, pero el producto no comisiona o el CUPS/servicio ya se comisionó en el último año.</li>
         <li><b>Activa sin pago</b>: activada, sin certificar y sin motivo que lo justifique. Es la alerta a reclamar.</li>
         <li>% cobro = (pagadas + pagadas y revertidas) / ventas activadas comisionables.</li>
+        <li><b>Regulado (Cuidas)</b>: solo se cuentan las ventas en estado GESTIONADA de la hoja VT, a 22 € (Recepción) y 33 € (Emisión). El estimado del mes en curso proyecta el ritmo diario hasta fin de mes. No hay archivo de facturación del regulado, así que es el importe esperado, no el cobrado.</li>
         <li>El control cruzado comprueba que el indicador «Certificada» y el «Importe Total» del funnel coinciden con la facturación.</li>
       </ul>
     </details>
@@ -366,10 +393,51 @@ function render(){
     }).join("")+"</tbody>";
   $("tMx").querySelectorAll(".cell").forEach(el=>el.onclick=()=>{ S.canal = el.dataset.c==="Total" ? "all" : el.dataset.c; S.mes=el.dataset.m; render(); });
 
-  chartEstados(ms); chartEur(ms); renderProj(); renderCmp();
+  chartEstados(ms); chartEur(ms); renderProj(); renderReg(); renderCmp();
   renderTabs(); renderDetail();
 }
 
+
+
+function renderReg(){
+  const G=D.regulado; if(!G) return; $("regCard").hidden=false;
+  const T=G.tarifas, cur=G.mesActual, fecha=G.datosHasta.split("-").reverse().join("/");
+  $("regSub").textContent=`Solo cuentan las ventas gestionadas: Recepción ${T["Recepción"]} € y Emisión ${T["Emisión"]} € por venta. Mes según la fecha de grabación. Datos hasta el ${fecha}.`;
+  const by={}; G.mensual.forEach(r=>{const o=by[r.mes]||(by[r.mes]={rec:0,emi:0,noG:0,rep:0,total:0,imp:0,impR:0,impE:0}); o.total+=r.n; o.imp+=r.importe;
+    if(r.estado==="GESTIONADA"){ if(r.canal==="Recepción"){o.rec+=r.n;o.impR+=r.importe;} else {o.emi+=r.n;o.impE+=r.importe;} }
+    else if(r.estado==="REPROCESO CANAL") o.rep+=r.n; else o.noG+=r.n;});
+  const ms=Object.keys(by).map(Number).sort((a,b)=>a-b);
+  const sel = S.mes==="all" ? ms : ms.filter(m=>String(m)===S.mes);
+  const agg=sel.reduce((a,m)=>{for(const k in by[m]) a[k]=(a[k]||0)+by[m][k]; return a;},{});
+  const P=G.proyeccion, pImp=Object.values(P).reduce((a,p)=>a+p.importe,0), pN=Object.values(P).reduce((a,p)=>a+p.estimadas,0);
+  const ventasTot = Object.keys(D.proyeccion?.canales||{}).reduce((a,c)=>a+D.proyeccion.canales[c].total,0);
+  $("regKpis").innerHTML=[
+    {l:"Ventas gestionadas", v:nf.format((agg.rec||0)+(agg.emi||0)), n:`${nf.format(agg.rec||0)} Recepción · ${nf.format(agg.emi||0)} Emisión`},
+    {l:"Importe a facturar", v:ef.format(agg.imp||0), n:S.mes==="all"?"todo el año":MESL[+S.mes].toLowerCase()+(+S.mes===cur?" hasta el "+fecha:"")},
+    {l:"No gestionadas", v:pf(agg.total?((agg.noG||0)+(agg.rep||0))/agg.total:NaN), n:`${nf.format(agg.noG||0)} no gestionables · ${nf.format(agg.rep||0)} en reproceso`},
+    {l:`${MESL[cur]} estimado`, v:ef.format(pImp), n:`≈ ${nf.format(pN)} gestionadas a final de mes${ventasTot?` · con Inbound y Outbound: ${ef.format(pImp+ventasTot)}`:""}`},
+  ].map(k=>`<div class="kpi"><div class="l">${k.l}</div><div class="v">${k.v}</div><div class="n">${k.n}</div></div>`).join("");
+  $("tReg").innerHTML=`<thead><tr><th>Mes</th><th>Recepción</th><th>Emisión</th><th>No gestionables</th><th>Reproceso</th><th>Importe</th></tr></thead><tbody>`+
+    ms.map(m=>{const o=by[m]; return `<tr class="${S.mes===String(m)?"sel":""}"><td>${MESL[m]}${m===cur?" *":""}</td><td>${nf.format(o.rec)}</td><td>${nf.format(o.emi)}</td><td>${nf.format(o.noG)}</td><td>${nf.format(o.rep)}</td><td><b>${ef.format(o.imp)}</b></td></tr>`;}).join("")+
+    `<tr><td><b>Total</b></td>${["rec","emi","noG","rep"].map(k=>`<td><b>${nf.format(ms.reduce((a,m)=>a+by[m][k],0))}</b></td>`).join("")}<td><b>${ef.format(ms.reduce((a,m)=>a+by[m].imp,0))}</b></td></tr></tbody>`;
+  const mx=Math.max(...G.motivos.map(m=>m.n),1);
+  $("regMot").innerHTML=G.motivos.map(m=>`<div class="r"><span>${esc(m.motivo.replace(/^\d+\.\s*/,""))}</span><span><span class="b" style="display:block;width:${m.n/mx*100}%"></span></span><span style="text-align:right">${nf.format(m.n)}</span></div>`).join("");
+  // chart
+  const svg=$("chReg"), W=svg.clientWidth||560, H=260, L=70, R=6, Tp=16, B=26, iw=W-L-R, ih=H-Tp-B;
+  const tk=ticks(Math.max(...ms.map(m=>by[m].imp), pImp,1)); const max=tk[tk.length-1];
+  const y=v=>Tp+ih-v/max*ih; const bw=iw/ms.length; const w=Math.min(36,bw*0.62);
+  let s2=""; tk.forEach(t=>{s2+=`<line x1="${L}" x2="${W-R}" y1="${y(t)}" y2="${y(t)}" stroke="var(--grid)"/><text x="${L-6}" y="${y(t)+4}" text-anchor="end">${ef.format(t)}</text>`;});
+  ms.forEach((m,i)=>{const o=by[m], cx=L+bw*i+bw/2, op=okM(m)?1:.3;
+    if(m===cur){ s2+=bar(cx,w,y(0),y(pImp),"var(--s1)",.3*op,true); }
+    s2+=`<rect x="${cx-w/2}" y="${y(o.impR)+1}" width="${w}" height="${Math.max(0,y(0)-y(o.impR)-1)}" fill="var(--s1)" opacity="${op}"/>`;
+    s2+=bar(cx,w,y(o.impR)-1,y(o.impR+o.impE),"var(--s2)",op,true);
+    s2+=`<text x="${cx}" y="${H-8}" text-anchor="middle" ${S.mes===String(m)?'class="lbl"':''}>${MES[m]}</text><rect x="${L+bw*i}" y="${Tp}" width="${bw}" height="${ih}" fill="transparent" class="hit" data-m="${m}" style="cursor:pointer"/>`;});
+  s2+=`<line x1="${L}" x2="${W-R}" y1="${y(0)}" y2="${y(0)}" stroke="var(--axis)"/>`;
+  svg.setAttribute("viewBox",`0 0 ${W} ${H}`); svg.innerHTML=s2;
+  svg.querySelectorAll(".hit").forEach(h=>{const m=+h.dataset.m, o=by[m];
+    hover(h, `<b>${MESL[m]}</b><br><span class="dot" style="background:var(--s1)"></span> Recepción: ${nf.format(o.rec)} · ${ef.format(o.impR)}<br><span class="dot" style="background:var(--s2)"></span> Emisión: ${nf.format(o.emi)} · ${ef.format(o.impE)}<br>Total: <b>${ef.format(o.imp)}</b>${m===cur?`<br>Estimado a fin de mes: <b>${ef.format(pImp)}</b>`:""}`);
+    h.onclick=()=>{S.mes=String(m); render();};});
+}
 
 function renderProj(){
   const P=D.proyeccion; if(!P) return;

@@ -1,6 +1,6 @@
 """Genera docs/data.js cruzando los Funnel (ventas) con las Tabla_Detalle_Certif (facturación).
 
-Uso:  python scripts/build_data.py <carpeta_excels> [<otra_carpeta> ...] [--out docs/data.js] [--excel cruce.xlsx] [--anonimo]
+Uso:  python scripts/build_data.py <carpeta_excels> [<otra_carpeta> ...] [--out docs/data.js] [--excel cruce.xlsx] [--anonimo] [--regulado S48_FUNNEL_CUIDAS.xlsx]
 
 El tipo de archivo (ventas o certificación) se detecta por sus columnas y el canal
 (Inbound / Outbound) por la columna Canal, así que se pueden mezclar carpetas.
@@ -141,11 +141,68 @@ def proyeccion_diciembre(F, C):
     return out
 
 
+TARIFA_REGULADO = {"Recepción": 22, "Emisión": 33}  # € por venta GESTIONADA
+
+
+def leer_regulado(path):
+    """Funnel Regulado (Cuidas): hoja VT. Solo se leen columnas sin datos personales."""
+    import warnings
+    import openpyxl
+    warnings.filterwarnings("ignore", category=UserWarning)
+    wb = openpyxl.load_workbook(path, read_only=True, data_only=True)
+    ws = wb["VT"]
+    filas = ws.iter_rows(values_only=True)
+    cab = list(next(filas))
+    cols = ["ID_DOCOUT", "Fecha Grabación", "ESTADO", "Canal", "PRODUCTO_CUIDA", "Observaciones"]
+    idx = [cab.index(c) for c in cols]
+    datos, vacias = [], 0
+    for r in filas:
+        if r[idx[0]] is None and r[idx[1]] is None:
+            vacias += 1
+            if vacias > 200:
+                break
+            continue
+        vacias = 0
+        datos.append([r[i] for i in idx])
+    R = pd.DataFrame(datos, columns=cols).drop_duplicates("ID_DOCOUT")
+    R["fecha"] = pd.to_datetime(R["Fecha Grabación"], errors="coerce")
+    R = R[R["fecha"].notna()]
+    R["mes"] = R["fecha"].dt.month
+    R["gestionada"] = R["ESTADO"].astype(str).str.upper().eq("GESTIONADA")
+    R["importe"] = R["Canal"].map(TARIFA_REGULADO).fillna(0) * R["gestionada"]
+    return R
+
+
+def resumen_regulado(R):
+    mensual = (R.groupby(["mes", "Canal", "ESTADO"]).agg(n=("ID_DOCOUT", "size"), importe=("importe", "sum"))
+               .reset_index().rename(columns={"Canal": "canal", "ESTADO": "estado"}))
+    prod = (R[R["gestionada"]].groupby(["Canal", "PRODUCTO_CUIDA"]).agg(n=("ID_DOCOUT", "size"), importe=("importe", "sum"))
+            .reset_index().rename(columns={"Canal": "canal", "PRODUCTO_CUIDA": "producto"}))
+    motivos = (R[~R["gestionada"]].assign(m=R["Observaciones"].fillna(R["ESTADO"]))
+               .groupby("m").size().sort_values(ascending=False).head(8))
+    hasta = R["fecha"].max()
+    fin = hasta + pd.offsets.MonthEnd(0)
+    ult = R[R["mes"] == hasta.month]
+    dias = hasta.day
+    falta = (fin - hasta).days
+    proy = {}
+    for canal, tarifa in TARIFA_REGULADO.items():
+        g = int((ult["gestionada"] & (ult["Canal"] == canal)).sum())
+        ritmo = g / dias if dias else 0
+        proy[canal] = {"hastaHoy": g, "importeHoy": g * tarifa, "ritmo": round(ritmo, 1),
+                       "estimadas": round(g + ritmo * falta), "importe": round((g + ritmo * falta) * tarifa)}
+    return {
+        "tarifas": TARIFA_REGULADO, "datosHasta": str(hasta.date()), "mesActual": int(hasta.month), "diasRestantes": int(falta),
+        "mensual": mensual.to_dict("records"), "productos": prod.to_dict("records"),
+        "motivos": [{"motivo": k, "n": int(v)} for k, v in motivos.items()], "proyeccion": proy,
+    }
+
+
 MESES_NOMBRE = {1: "Enero", 2: "Febrero", 3: "Marzo", 4: "Abril", 5: "Mayo", 6: "Junio", 7: "Julio", 8: "Agosto",
                 9: "Septiembre", 10: "Octubre", 11: "Noviembre", 12: "Diciembre"}
 
 
-def escribir_cruce(F, C, path, comp=None, proy=None):
+def escribir_cruce(F, C, path, comp=None, proy=None, reg=None):
     """Excel con cada línea de venta y lo que trae la facturación para su contrato."""
     piv = C.pivot_table(index="Línea Contrato", columns="Acción Certificación", values="Importe", aggfunc="sum", fill_value=0)
     piv = piv.reindex(columns=["Comisión", "Incentivo", "Decomisión", "Penalización"], fill_value=0)
@@ -208,6 +265,13 @@ def escribir_cruce(F, C, path, comp=None, proy=None):
                            "Coinciden", "Comisión de altas del funnel", "Comisión total", "Incentivo",
                            "Decomisión y penalización", "Regularización", "De ventas fuera del funnel", "Total facturado"]
             cdf.to_excel(xw, sheet_name="Funnel vs Factura", index=False)
+        if reg:
+            m = pd.DataFrame(reg["mensual"]).pivot_table(index="mes", columns=["canal", "estado"], values="n", aggfunc="sum", fill_value=0)
+            m.columns = [f"{c} · {e}" for c, e in m.columns]
+            imp = pd.DataFrame(reg["mensual"]).groupby("mes")["importe"].sum()
+            m["Importe gestionadas €"] = imp
+            m.index = m.index.map(MESES_NOMBRE)
+            m.reset_index().rename(columns={"mes": "Mes grabación"}).to_excel(xw, sheet_name="Regulado", index=False)
         if proy:
             filas = []
             for canal, p in proy["canales"].items():
@@ -237,6 +301,11 @@ def main():
         args = args[:i] + args[i + 2:]
     anonimo = "--anonimo" in args
     args = [a for a in args if a != "--anonimo"]
+    regulado = None
+    if "--regulado" in args:
+        i = args.index("--regulado")
+        regulado = args[i + 1]
+        args = args[:i] + args[i + 2:]
     excel = None
     if "--excel" in args:
         i = args.index("--excel")
@@ -294,7 +363,10 @@ def main():
     comp, lag = comparativa_meses(F, C)
     proy = proyeccion_diciembre(F, C)
 
+    reg = resumen_regulado(leer_regulado(regulado)) if regulado else None
+
     data = {
+        "regulado": reg,
         "comparativa": comp,
         "lag": lag,
         "proyeccion": proy,
@@ -320,7 +392,7 @@ def main():
     print("Control:", inconsist)
     print("Proyección diciembre:", {k: v["total"] for k, v in proy["canales"].items()})
     if excel:
-        escribir_cruce(F, C, excel, comp, proy)
+        escribir_cruce(F, C, excel, comp, proy, reg)
     print("Por canal:", F.groupby("_canal")["estado"].value_counts().to_dict())
 
 
