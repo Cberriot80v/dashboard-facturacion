@@ -1,0 +1,325 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Seguimiento de activación de ventas (BO)</title>
+<meta name="claude:search" content="Seguimiento de activación de ventas para back office: ventas activas, en activación, a recuperar, anuladas, canceladas e inactivas por mes, canal Inbound/Outbound y línea de producto, con antigüedad de lo pendiente, motivos y listado descargable.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Libre+Franklin:wght@400;500;600;800&display=swap" rel="stylesheet">
+<style>
+:root{
+  color-scheme:light;
+  --page:#f4f5f7;--surface:#ffffff;--ink:#10131a;--ink2:#5d6270;--grid:#e7e7e7;--axis:#c2c2c2;--ring:rgba(16,19,26,.10);
+  --band:#10131a;--bandInk:#ffffff;--bandInk2:#b9bfcc;--accent:#0b4f8a;--accentSoft:#e3eef8;
+  --eAct:#0aac23;--eCur:#257de0;--eRec:#dc3c3d;--eAnu:#f18a59;--eIna:#7c5cc4;--eCan:#a8a8a8;
+  --goodText:#006c10;--critText:#b42324;--warnText:#8a5a00;
+}
+@media (prefers-color-scheme:dark){:root{
+  color-scheme:dark;
+  --page:#0b0d12;--surface:#161a22;--ink:#eef0f4;--ink2:#9aa0ad;--grid:#2a2f3a;--axis:#474d5a;--ring:rgba(255,255,255,.10);
+  --band:#05070b;--accent:#5aa0e0;--accentSoft:#1b2a3d;
+  --eCur:#338ced;--eAnu:#e76624;--eIna:#9b7fe0;--eCan:#6b6b6b;--goodText:#53c556;--critText:#f08080;--warnText:#f2c14e;
+}}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--page);color:var(--ink);font:15px/1.5 "Libre Franklin",system-ui,-apple-system,"Segoe UI",sans-serif;overflow-x:clip}
+.wrap{max-width:1320px;margin:0 auto;padding:0 20px}
+h1,h2{margin:0;line-height:1.15}
+h2{font-size:18px;font-weight:600}
+.sub{color:var(--ink2);font-size:13px}
+a{color:var(--accent)}
+.band{background:var(--band);color:var(--bandInk);padding:26px 0 22px}
+.band .wrap{display:flex;flex-wrap:wrap;gap:18px 32px;align-items:flex-end;justify-content:space-between}
+.band .kicker{color:var(--bandInk2);font-size:13px;margin-bottom:6px}
+.band .kicker a{color:var(--bandInk)}
+.band h1{font-size:clamp(26px,3.4vw,42px);font-weight:800;letter-spacing:-.01em}
+.band .meta{color:var(--bandInk2);font-size:13px;margin-top:8px}
+.ctl{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
+.seg{display:inline-flex;border:1px solid rgba(255,255,255,.25);border-radius:10px;overflow:hidden}
+.seg button{font:inherit;font-size:14px;background:transparent;color:var(--bandInk);border:0;padding:9px 14px;cursor:pointer;min-height:40px}
+.seg button+button{border-left:1px solid rgba(255,255,255,.25)}
+.seg button[aria-pressed=true]{background:#fff;color:#10131a;font-weight:600}
+.band select{font:inherit;font-size:14px;min-height:40px;padding:6px 10px;border-radius:10px;border:1px solid rgba(255,255,255,.25);background:transparent;color:var(--bandInk)}
+.band select option{color:#10131a}
+main.wrap{display:grid;gap:16px;padding:16px 20px 40px;grid-template-columns:minmax(0,1fr)}
+.card{background:var(--surface);border:1px solid var(--ring);border-radius:14px;padding:18px 20px}
+.kpis{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:12px}
+@media(max-width:1000px){.kpis{grid-template-columns:repeat(3,minmax(0,1fr))}}
+@media(max-width:560px){.kpis{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.kpi{font:inherit;text-align:left;color:inherit;background:var(--surface);border:1px solid var(--ring);border-radius:14px;padding:14px 16px;cursor:pointer;display:flex;flex-direction:column;gap:2px}
+.kpi:hover{border-color:var(--accent)}
+.kpi[aria-pressed=true]{border-color:var(--accent);box-shadow:inset 0 0 0 1px var(--accent);background:var(--accentSoft)}
+.kpi .l{display:flex;align-items:center;gap:7px;color:var(--ink2);font-size:13px}
+.kpi .v{font-size:28px;font-weight:800;letter-spacing:-.01em;font-variant-numeric:tabular-nums}
+.kpi .n{color:var(--ink2);font-size:12.5px}
+.kpi.alert .v{color:var(--critText)}
+.grid2{display:grid;grid-template-columns:minmax(0,1.5fr) minmax(0,1fr);gap:16px}
+@media(max-width:900px){.grid2{grid-template-columns:minmax(0,1fr)}}
+.legend{display:flex;flex-wrap:wrap;gap:6px 14px;margin:10px 0 4px;color:var(--ink2);font-size:12.5px}
+.badge{display:inline-flex;align-items:center;gap:6px;white-space:nowrap}
+.dot{width:10px;height:10px;border-radius:3px;display:inline-block;flex:none}
+svg{display:block;width:100%}
+svg text{fill:var(--ink2);font-size:11px;font-family:inherit;font-variant-numeric:tabular-nums}
+.scroll{overflow:auto}
+.tall{max-height:520px}
+table{border-collapse:collapse;width:100%;font-variant-numeric:tabular-nums;font-size:13.5px}
+th,td{padding:7px 9px;border-bottom:1px solid var(--grid);text-align:right;white-space:nowrap}
+th{color:var(--ink2);font-weight:500;font-size:12px;background:var(--surface)}
+.tall th{position:sticky;top:0;z-index:1}
+td:first-child,th:first-child,td.l,th.l{text-align:left}
+tr.tot td{font-weight:700;border-top:2px solid var(--grid)}
+.warnTxt{color:var(--critText);font-weight:600}
+.row{display:flex;gap:10px;flex-wrap:wrap;align-items:flex-end;justify-content:space-between;margin-bottom:10px}
+.tools{display:flex;gap:8px;flex-wrap:wrap}
+.tools select,.tools input,.tools button{font:inherit;font-size:14px;min-height:40px;padding:6px 10px;border-radius:10px;border:1px solid var(--ring);background:var(--surface);color:var(--ink)}
+.tools button{cursor:pointer}
+.tools input{min-width:220px}
+.tip{position:fixed;pointer-events:none;background:var(--surface);color:var(--ink);border:1px solid var(--ring);border-radius:10px;padding:9px 11px;font-size:12.5px;box-shadow:0 6px 20px rgba(0,0,0,.18);display:none;z-index:9;line-height:1.5}
+.hb{display:grid;grid-template-columns:120px minmax(0,1fr) 56px;gap:10px;align-items:center;font-size:12.5px;margin:5px 0}
+.hb .bar{display:flex;height:14px;gap:2px}
+.hb .bar span{height:100%;border-radius:0 3px 3px 0}
+.hb .v{text-align:right;font-variant-numeric:tabular-nums;font-weight:600}
+.mot{display:grid;gap:6px;margin-top:8px}
+.mot .r{display:grid;grid-template-columns:minmax(0,1fr) 140px 56px;gap:10px;align-items:center;font-size:12.5px}
+.mot .b{height:8px;border-radius:0 2px 2px 0}
+.mot .v{text-align:right;font-variant-numeric:tabular-nums}
+details summary{cursor:pointer;color:var(--ink2);min-height:32px}
+details li{color:var(--ink2);font-size:13.5px;margin:3px 0}
+@media(max-width:600px){.tools input{min-width:0;width:100%}.kpi .v{font-size:22px}.hb{grid-template-columns:90px minmax(0,1fr) 48px}}
+</style>
+</head>
+<body>
+<header class="band">
+  <div class="wrap">
+    <div>
+      <div class="kicker">Back office · 2026 · <a href="index.html">Ver el dashboard de cobro</a></div>
+      <h1>Seguimiento de activación de ventas</h1>
+      <div class="meta" id="meta"></div>
+    </div>
+    <div class="ctl">
+      <div class="seg" id="fCanal" role="group" aria-label="Canal"></div>
+      <select id="fMes" aria-label="Mes de venta"></select>
+      <select id="fProd" aria-label="Línea de producto"></select>
+    </div>
+  </div>
+</header>
+
+<main class="wrap">
+  <section class="kpis" id="kpis" aria-label="Ventas por estado de activación"></section>
+
+  <section class="grid2">
+    <div class="card">
+      <h2>Estado de activación por mes de venta</h2>
+      <div class="sub">Líneas de venta según su situación hoy. Pasa el ratón por una barra para ver el desglose.</div>
+      <div class="legend" id="leg"></div>
+      <svg id="ch" height="300" role="img" aria-label="Líneas de venta por estado de activación y mes"></svg>
+    </div>
+    <div class="card">
+      <h2>Antigüedad de lo pendiente</h2>
+      <div class="sub" id="ageSub"></div>
+      <div class="legend" id="ageLeg"></div>
+      <div id="age"></div>
+    </div>
+  </section>
+
+  <section class="card">
+    <h2>Resumen por mes</h2>
+    <div class="sub">Número de líneas de venta en cada estado. % activación = activas sobre el total vendido.</div>
+    <div class="scroll" style="margin-top:10px"><table id="tRes"></table></div>
+  </section>
+
+  <section class="card">
+    <h2 id="motTit">Motivos</h2>
+    <div class="sub">Por qué las ventas están en este estado. Elige el estado en las tarjetas de arriba.</div>
+    <div class="mot" id="mot"></div>
+  </section>
+
+  <section class="card">
+    <div class="row">
+      <div><h2>Listado para gestionar</h2><div class="sub" id="detCount"></div></div>
+      <div class="tools">
+        <select id="fEst" aria-label="Estado"></select>
+        <select id="fAge" aria-label="Antigüedad"></select>
+        <input type="search" id="q" placeholder="Buscar contrato, pedido, agente o producto">
+        <button id="csv">Descargar CSV</button>
+      </div>
+    </div>
+    <div class="scroll tall"><table id="tDet"></table></div>
+  </section>
+
+  <section class="card">
+    <details>
+      <summary>Cómo se clasifica cada venta</summary>
+      <ul id="defs"></ul>
+    </details>
+  </section>
+</main>
+<div class="tip" id="tip"></div>
+<script src="seguimiento.js"></script>
+<script>
+{
+const D = window.SEG;
+const MES = {1:"Ene",2:"Feb",3:"Mar",4:"Abr",5:"May",6:"Jun",7:"Jul",8:"Ago",9:"Sep",10:"Oct",11:"Nov",12:"Dic"};
+const MESL = {1:"Enero",2:"Febrero",3:"Marzo",4:"Abril",5:"Mayo",6:"Junio",7:"Julio",8:"Agosto",9:"Septiembre",10:"Octubre",11:"Noviembre",12:"Diciembre"};
+const EST = [
+  {k:"Activa", c:"var(--eAct)", d:"La línea está activa."},
+  {k:"En activación", c:"var(--eCur)", d:`En curso (Pendiente, Solicitud enviada o aceptada, Documentación recibida) y con ${D.diasPlazo} días o menos desde la venta.`},
+  {k:"A recuperar", c:"var(--eRec)", d:`Se puede rescatar: lleva más de ${D.diasPlazo} días en activación, la solicitud fue rechazada, o el pedido quedó Fallido, Firmado-pendiente, en Borrador o con Scoring aprobado sin grabar.`},
+  {k:"Anulada", c:"var(--eAnu)", d:"La línea se anuló o tuvo Rechazo definitivo antes de activarse."},
+  {k:"Inactiva", c:"var(--eIna)", d:"Se activó y después se dio de baja."},
+  {k:"Cancelada", c:"var(--eCan)", d:"El pedido se canceló antes de grabarse (Cancelado, Scoring rechazado, Fallido sin recuperación)."},
+];
+const COL = Object.fromEntries(EST.map(e=>[e.k,e.c]));
+const nf = new Intl.NumberFormat("es-ES",{useGrouping:"always"});
+const pf = v => isFinite(v) ? (v*100).toLocaleString("es-ES",{maximumFractionDigits:1})+" %" : "–";
+const esc = v => String(v ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const $ = id => document.getElementById(id);
+const tip = $("tip");
+const C = Object.fromEntries(D.detalleCols.map((c,i)=>[c,i]));
+const ANON = !D.detalle.some(r=>r[C.contrato]);
+const S = {canal:"all", mes:"all", prod:"all", est:"A recuperar", age:"all", q:""};
+const okC = c => S.canal==="all"||c===S.canal;
+const okM = m => S.mes==="all"||String(m)===S.mes;
+const okP = p => S.prod==="all"||p===S.prod;
+const dot = c => `<span class="dot" style="background:${c}"></span>`;
+
+const [y,mo,dd] = D.datosHasta.split("-");
+$("meta").textContent = `Ventas de ${MESL[D.meses[0]].toLowerCase()} a ${MESL[D.meses[D.meses.length-1]].toLowerCase()} · Datos hasta el ${+dd}/${+mo}/${y} · Generado ${D.generado}`;
+$("defs").innerHTML = EST.map(e=>`<li><span class="badge">${dot(e.c)}<b>${e.k}</b></span>: ${esc(e.d)}</li>`).join("") +
+  `<li>Los días se cuentan desde la creación del pedido hasta la última fecha de los datos.</li>` +
+  `<li>En el listado aparecen las inactivas dadas de baja en los últimos ${D.diasBaja} días; las canceladas solo se cuentan. El Excel del BO trae todas.</li>` +
+  (ANON ? `<li>Esta versión no muestra contrato, pedido ni agente. El Excel del BO sí los trae.</li>` : "");
+
+const fc=$("fCanal");
+[["all","Todos"], ...D.canales.map(c=>[c,c])].forEach(([v,t])=>{
+  const b=document.createElement("button"); b.textContent=t; b.dataset.v=v; b.onclick=()=>{S.canal=v; render();}; fc.appendChild(b);
+});
+$("fMes").innerHTML = `<option value="all">Todo el año</option>` + D.meses.map(m=>`<option value="${m}">${MESL[m]}</option>`).join("");
+$("fMes").onchange = e => {S.mes=e.target.value; render();};
+const prods=[...new Set(D.agg.map(r=>r.prod))].sort();
+$("fProd").innerHTML = `<option value="all">Todas las líneas</option>` + prods.map(p=>`<option value="${esc(p)}">${esc(p)}</option>`).join("");
+$("fProd").onchange = e => {S.prod=e.target.value; render();};
+const DET_EST = ["A recuperar","En activación","Anulada","Inactiva"];
+$("fEst").innerHTML = DET_EST.map(x=>`<option>${x}</option>`).join("") + `<option value="all">Todas las del listado</option>`;
+$("fEst").onchange = e => {S.est=e.target.value; render();};
+$("fAge").innerHTML = `<option value="all">Cualquier antigüedad</option>` + D.tramosOrden.map(t=>`<option>${t}</option>`).join("");
+$("fAge").onchange = e => {S.age=e.target.value; renderDetail();};
+$("q").placeholder = ANON ? "Buscar producto o motivo" : "Buscar contrato, pedido, agente o producto";
+$("q").oninput = e => {S.q=e.target.value.trim().toLowerCase(); renderDetail();};
+$("leg").innerHTML = EST.map(e=>`<span class="badge">${dot(e.c)}${e.k}</span>`).join("");
+
+function hover(el, html){
+  el.addEventListener("mousemove", e=>{tip.innerHTML=html; tip.style.display="block"; const r=tip.getBoundingClientRect(); let x=e.clientX+14, yy=e.clientY+14; if(x+r.width>innerWidth)x=e.clientX-r.width-14; if(yy+r.height>innerHeight)yy=e.clientY-r.height-14; tip.style.left=x+"px"; tip.style.top=yy+"px";});
+  el.addEventListener("mouseleave", ()=>tip.style.display="none");
+}
+function count(rows){ const o={total:0}; EST.forEach(e=>o[e.k]=0); rows.forEach(r=>{o[r.estado]+=r.n; o.total+=r.n;}); return o; }
+function tramoDe(d){ if(d==null) return ""; const lim=[15,30,60,90,180]; const i=lim.findIndex(x=>d<=x); return D.tramosOrden[i<0?5:i]; }
+
+function render(){
+  fc.querySelectorAll("button").forEach(b=>b.setAttribute("aria-pressed", b.dataset.v===S.canal));
+  const base = D.agg.filter(r=>okC(r.canal)&&okP(r.prod));
+  const cur = count(base.filter(r=>okM(r.mes)));
+  // KPIs
+  $("kpis").innerHTML = EST.map(e=>{
+    const v=cur[e.k], sel = DET_EST.includes(e.k) && S.est===e.k;
+    return `<button class="kpi ${e.k==="A recuperar"&&v?'alert':''}" data-k="${e.k}" aria-pressed="${sel}">
+      <span class="l">${dot(e.c)}${e.k}</span><span class="v">${nf.format(v)}</span><span class="n">${pf(v/cur.total)} de ${nf.format(cur.total)} ventas</span></button>`;
+  }).join("");
+  $("kpis").querySelectorAll(".kpi").forEach(b=>b.onclick=()=>{ S.est=b.dataset.k; if(DET_EST.includes(S.est)) $("fEst").value=S.est; render(); if(DET_EST.includes(S.est)) $("tDet").scrollIntoView({behavior:"smooth",block:"nearest"}); });
+  chart(base);
+  table(base);
+  ages();
+  motivos();
+  renderDetail();
+}
+
+function chart(base){
+  const svg=$("ch"), W=svg.clientWidth||700, H=300, L=48, R=8, T=10, B=26;
+  const ms=D.meses.map(m=>({m, ...count(base.filter(r=>r.mes===m))}));
+  const max=Math.max(1,...ms.map(x=>x.total));
+  const st=[1,2,2.5,5,10].map(x=>x*Math.pow(10,Math.floor(Math.log10(max/4)))).find(x=>x>=max/4);
+  const top=Math.ceil(max/st)*st, sy=v=>T+(H-T-B)*(1-v/top);
+  const bw=(W-L-R)/ms.length, w=Math.min(46,bw*0.62);
+  let g="";
+  for(let v=0; v<=top+1e-6; v+=st) g+=`<line x1="${L}" x2="${W-R}" y1="${sy(v)}" y2="${sy(v)}" stroke="var(--grid)"/><text x="${L-6}" y="${sy(v)+4}" text-anchor="end">${nf.format(v)}</text>`;
+  ms.forEach((x,i)=>{
+    const cx=L+bw*i+bw/2; let acc=0; const segs=EST.filter(e=>x[e.k]);
+    segs.forEach((e,j)=>{
+      const y0=sy(acc), y1=sy(acc+x[e.k]); acc+=x[e.k];
+      const h=Math.max(0,y0-y1-(j<segs.length-1?2:0));
+      g+= j===segs.length-1 ? `<path d="M${cx-w/2},${y0} v${-(h-4)} q0,-4 4,-4 h${w-8} q4,0 4,4 v${h-4} z" fill="${e.c}" opacity="${okM(x.m)?1:.35}"/>`
+                            : `<rect x="${cx-w/2}" y="${y0-h}" width="${w}" height="${h}" fill="${e.c}" opacity="${okM(x.m)?1:.35}"/>`;
+    });
+    g+=`<text x="${cx}" y="${H-8}" text-anchor="middle" style="${S.mes===String(x.m)?'fill:var(--ink);font-weight:600':''}">${MES[x.m]}</text>`;
+    g+=`<rect class="hit" data-i="${i}" x="${cx-bw/2}" y="${T}" width="${bw}" height="${H-T-B}" fill="transparent" style="cursor:pointer"/>`;
+  });
+  svg.setAttribute("viewBox",`0 0 ${W} ${H}`); svg.innerHTML=g;
+  svg.querySelectorAll(".hit").forEach(h=>{ const x=ms[+h.dataset.i];
+    hover(h, `<b>${MESL[x.m]}</b> · ${nf.format(x.total)} ventas<br>`+EST.map(e=>`<span class="badge">${dot(e.c)}${e.k}: <b>${nf.format(x[e.k])}</b> (${pf(x[e.k]/x.total)})</span>`).join("<br>"));
+    h.onclick=()=>{ S.mes = S.mes===String(x.m)?"all":String(x.m); $("fMes").value=S.mes; render(); };
+  });
+}
+
+function table(base){
+  const head=`<thead><tr><th>Mes de venta</th><th>Ventas</th>${EST.map(e=>`<th><span class="badge">${dot(e.c)}${e.k}</span></th>`).join("")}<th>% activación</th></tr></thead>`;
+  const line=(lab,x,cls="")=>`<tr class="${cls}"><td>${lab}</td><td>${nf.format(x.total)}</td>${EST.map(e=>`<td class="${e.k==="A recuperar"&&x[e.k]?'warnTxt':''}">${nf.format(x[e.k])}</td>`).join("")}<td><b>${pf(x.Activa/x.total)}</b></td></tr>`;
+  $("tRes").innerHTML = head+"<tbody>"+D.meses.filter(okM).map(m=>line(MESL[m], count(base.filter(r=>r.mes===m)))).join("") +
+    (S.mes==="all" ? line("Total", count(base), "tot") : "") + "</tbody>";
+}
+
+function ages(){
+  // Antigüedad desde el detalle (respeta canal, mes y línea)
+  const rows=D.detalle.filter(r=>okC(r[C.canal])&&okM(r[C.mes])&&okP(r[C.linea])&&(r[C.estado]==="En activación"||r[C.estado]==="A recuperar"));
+  const by={}; D.tramosOrden.forEach(t=>by[t]={"En activación":0,"A recuperar":0});
+  rows.forEach(r=>{const t=tramoDe(r[C.dias]); if(by[t]) by[t][r[C.estado]]++;});
+  const max=Math.max(1,...Object.values(by).map(o=>o["En activación"]+o["A recuperar"]));
+  $("ageSub").textContent=`${nf.format(rows.length)} ventas sin activar todavía, según los días desde la venta. A partir de ${D.diasPlazo} días pasan a «A recuperar».`;
+  $("ageLeg").innerHTML=["En activación","A recuperar"].map(k=>`<span class="badge">${dot(COL[k])}${k}</span>`).join("");
+  $("age").innerHTML=D.tramosOrden.map(t=>{const o=by[t], n=o["En activación"]+o["A recuperar"];
+    return `<div class="hb" data-t="${t}"><span>${t}</span><div class="bar">${["En activación","A recuperar"].filter(k=>o[k]).map(k=>`<span style="width:${o[k]/max*100}%;background:${COL[k]}"></span>`).join("")}</div><span class="v">${nf.format(n)}</span></div>`;}).join("");
+  $("age").querySelectorAll(".hb").forEach(el=>{const o=by[el.dataset.t]; hover(el, `<b>${el.dataset.t}</b><br>En activación: <b>${nf.format(o["En activación"])}</b><br>A recuperar: <b>${nf.format(o["A recuperar"])}</b>`);});
+}
+
+function motivos(){
+  const est = S.est==="all" ? "A recuperar" : S.est;
+  $("motTit").innerHTML=`Motivos · <span class="badge">${dot(COL[est])}${est}</span>`;
+  let rows;
+  if(S.mes==="all" && S.prod==="all"){
+    const m=new Map(); D.motivos.filter(r=>r.estado===est&&okC(r.canal)).forEach(r=>m.set(r.motivo,(m.get(r.motivo)||0)+r.n)); rows=[...m];
+  } else {
+    const m=new Map(); D.detalle.filter(r=>r[C.estado]===est&&okC(r[C.canal])&&okM(r[C.mes])&&okP(r[C.linea])).forEach(r=>m.set(r[C.motivo],(m.get(r[C.motivo])||0)+1)); rows=[...m];
+  }
+  rows.sort((a,b)=>b[1]-a[1]); const tot=rows.reduce((s,r)=>s+r[1],0), max=Math.max(1,...rows.map(r=>r[1]));
+  $("mot").innerHTML = rows.length ? rows.slice(0,10).map(([k,n])=>`<div class="r"><span>${esc(k)}</span><span class="b" style="width:${n/max*100}%;background:${COL[est]}"></span><span class="v">${nf.format(n)}</span></div>`).join("")
+    + `<div class="sub">${nf.format(tot)} líneas en total</div>` : `<div class="sub">No hay líneas con los filtros actuales.</div>`;
+}
+
+let detRows=[];
+function renderDetail(){
+  detRows = D.detalle.filter(r=> okC(r[C.canal]) && okM(r[C.mes]) && okP(r[C.linea]) &&
+    (S.est==="all" ? true : r[C.estado]===S.est) && (S.age==="all" || tramoDe(r[C.dias])===S.age) &&
+    (!S.q || [r[C.contrato],r[C.pedido],r[C.agente],r[C.producto],r[C.motivo]].join(" ").toLowerCase().includes(S.q)));
+  if(S.est==="A recuperar"||S.est==="En activación") detRows.sort((a,b)=>(b[C.dias]??0)-(a[C.dias]??0));
+  $("detCount").textContent = `${nf.format(detRows.length)} líneas` + (detRows.length>500?" · se muestran las primeras 500, descarga el CSV para verlas todas":"");
+  const cols=[["canal","Canal"],["mes","Mes venta"],["contrato","Contrato"],["pedido","Pedido"],["linea","Línea"],["producto","Producto"],["tipo","Tipo"],
+    ["estado","Estado BO"],["motivo","Motivo"],["dias","Días"],["estadoPedido","Estado pedido"],["estadoLinea","Estado línea"],["creacion","Venta"],["activacion","Activación"],["baja","Baja"],["agente","Agente"]]
+    .filter(([k])=>!(ANON&&["contrato","pedido","agente"].includes(k)));
+  const num=new Set(["dias"]);
+  $("tDet").innerHTML = `<thead><tr>${cols.map(([k,t])=>`<th class="${num.has(k)?'':'l'}">${t}</th>`).join("")}</tr></thead><tbody>` +
+    (detRows.length ? detRows.slice(0,500).map(r=>`<tr>${cols.map(([k])=>{let v=r[C[k]];
+      if(k==="mes") v=MES[v]; else if(k==="estado") v=`<span class="badge">${dot(COL[v])}${esc(v)}</span>`; else if(k==="dias") v=v??""; else v=esc(v);
+      return `<td class="${num.has(k)?'':'l'}">${v}</td>`;}).join("")}</tr>`).join("")
+    : `<tr><td colspan="${cols.length}" class="l">No hay líneas con los filtros actuales.</td></tr>`) + "</tbody>";
+}
+$("csv").onclick=()=>{
+  const q=v=>{v=v==null?"":String(v); return /[;"\n]/.test(v)?`"${v.replace(/"/g,'""')}"`:v;};
+  const txt=[D.detalleCols.join(";"), ...detRows.map(r=>r.map(q).join(";"))].join("\n");
+  const a=document.createElement("a"); a.href=URL.createObjectURL(new Blob(["\ufeff"+txt],{type:"text/csv"})); a.download="seguimiento_activacion.csv"; a.click();
+};
+render();
+let rt; addEventListener("resize",()=>{clearTimeout(rt); rt=setTimeout(render,150);});
+}
+</script>
+</body>
+</html>
