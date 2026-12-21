@@ -24,3 +24,15 @@ Abre `docs/index.html` en el navegador, o publícalo con GitHub Pages
 > Sin `--anonimo`, `docs/data.js` contiene números de contrato, pedido y agente. Si el repositorio es público,
 > GitHub Pages lo deja visible para cualquiera. Usa un repositorio privado con Pages privado
 > (GitHub Enterprise) o comparte solo con quien corresponda.
+
+## Seguimiento de activación de ventas (back office)
+`docs/seguimiento.html` clasifica cada línea de venta en **Activa · En activación · A recuperar · Anulada · Cancelada · Inactiva**
+(definiciones en `scripts/build_seguimiento.py` y en la propia página), con antigüedad de lo pendiente, motivos y un listado descargable.
+
+```
+python scripts/build_seguimiento.py inbound outbound --anonimo --excel Seguimiento_Activacion_BO.xlsx
+# o, a partir del Excel de cruce ya generado:
+python scripts/build_seguimiento.py Cruce_Funnel_Facturacion_2026.xlsx --anonimo
+```
+Genera `docs/seguimiento.js` y, con `--excel`, un Excel para el BO (Resumen, Motivos y una hoja por estado con contrato, pedido y agente).
+`DIAS_PLAZO` (30) marca cuándo una venta en activación pasa a «A recuperar».
